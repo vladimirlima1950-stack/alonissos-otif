@@ -711,7 +711,15 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
                 
         
 
-        with pd.ExcelWriter(arquivo_xlsx, engine="xlsxwriter") as writer:
+        
+            
+        with pd.ExcelWriter(
+            arquivo_xlsx,
+            engine="xlsxwriter",
+            datetime_format="dd/mm/yyyy",
+            date_format="dd/mm/yyyy"
+        ) as writer:
+            
             workbook = writer.book
             
             
