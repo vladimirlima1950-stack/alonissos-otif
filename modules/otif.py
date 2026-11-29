@@ -472,22 +472,45 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
 
         log("Gerando gráfico OTIF...")
 
-        consol_fase2["ano_mes"] = consol_fase2["ano"].astype(str) + "-" + consol_fase2["mes"].astype(str)
+        # Garante ordenação cronológica e formatação YYYY-MM
+        consol_fase2 = consol_fase2.sort_values(["ano", "mes"]).reset_index(drop=True)
+        consol_fase2["ano_mes"] = (
+            consol_fase2["ano"].astype(int).astype(str)
+            + "-"
+            + consol_fase2["mes"].astype(int).astype(str).str.zfill(2)
+        )
 
-        plt.figure(figsize=(10, 5))
-        plt.plot(consol_fase2["ano_mes"], consol_fase2["nivel_servico_perct"],
-                 marker="o", color="#2563eb")
-        plt.title(t["graf_titulo"])
-        plt.xlabel(t["graf_xlabel"])
-        plt.ylabel(t["graf_ylabel"])
-        plt.grid(True)
-        plt.xticks(rotation=45)
+        from matplotlib.ticker import PercentFormatter
+
+        fig, ax = plt.subplots(figsize=(12, 5.5))
+        ax.plot(
+            consol_fase2["ano_mes"],
+            consol_fase2["nivel_servico_perct"],
+            marker="o",
+            linewidth=2,
+            markersize=6,
+            color="#2563eb"
+        )
+
+        ax.set_title(t["graf_titulo"], fontsize=13, fontweight="bold", pad=12)
+        ax.set_xlabel(t["graf_xlabel"], fontsize=10)
+        ax.set_ylabel(t["graf_ylabel"], fontsize=10)
+
+        # Eixo Y de 0% a 105% formatado como percentual
+        ax.set_ylim(0, 1.05)
+        ax.yaxis.set_major_formatter(PercentFormatter(xmax=1.0, decimals=0))
+
+        ax.grid(True, linestyle="--", alpha=0.5)
+        plt.xticks(rotation=45, ha="right", fontsize=9)
+        plt.yticks(fontsize=9)
 
         img_data = BytesIO()
-        plt.savefig(img_data, format="png", bbox_inches="tight")
-        plt.close()
+        plt.savefig(img_data, format="png", dpi=150, bbox_inches="tight")
+        plt.close(fig)
         img_data.seek(0)
-
+        
+        
+        
         # ============================================================
         # 4) Gerar Excel com gráfico na primeira aba (traduzido)
         # ============================================================

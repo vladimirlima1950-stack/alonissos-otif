@@ -149,7 +149,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             CURLOPT_URL => "$railway_base/processar_otif?email="
 			. urlencode($emailCliente)
 			. "&nome="
-			. urlencode($nomeClienteTela),
+			. urlencode($nomeClienteTela)
+			. "&idioma="
 			. urlencode($idioma),
             CURLOPT_RETURNTRANSFER => false,
             CURLOPT_TIMEOUT => 2
