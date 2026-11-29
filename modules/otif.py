@@ -470,9 +470,12 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         # 3) Criar gráfico OTIF
         # ============================================================
 
+       
+
         log("Gerando gráfico OTIF...")
 
-        # Garante ordenação cronológica e formatação YYYY-MM
+        from matplotlib.ticker import PercentFormatter
+
         consol_fase2 = consol_fase2.sort_values(["ano", "mes"]).reset_index(drop=True)
         consol_fase2["ano_mes"] = (
             consol_fase2["ano"].astype(int).astype(str)
@@ -480,7 +483,8 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             + consol_fase2["mes"].astype(int).astype(str).str.zfill(2)
         )
 
-        from matplotlib.ticker import PercentFormatter
+        n_meses = len(consol_fase2)
+        passo = 1 if n_meses <= 12 else 3
 
         fig, ax = plt.subplots(figsize=(12, 5.5))
         ax.plot(
@@ -492,22 +496,27 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             color="#2563eb"
         )
 
-        
+        ax.set_title(t["graf_titulo"], fontsize=13, fontweight="bold", pad=12)
         ax.set_ylabel(t["graf_ylabel"], fontsize=10)
 
-        # Eixo Y de 0% a 105% formatado como percentual
         ax.set_ylim(0, 1.05)
         ax.yaxis.set_major_formatter(PercentFormatter(xmax=1.0, decimals=0))
 
+        ax.set_xticks(range(0, n_meses, passo))
+        ax.set_xticklabels(
+            consol_fase2["ano_mes"].iloc[::passo],
+            rotation=45,
+            ha="right",
+            fontsize=9
+        )
+
         ax.grid(True, linestyle="--", alpha=0.5)
-        plt.xticks(rotation=45, ha="right", fontsize=9)
         plt.yticks(fontsize=9)
 
         img_data = BytesIO()
         plt.savefig(img_data, format="png", dpi=150, bbox_inches="tight")
         plt.close(fig)
         img_data.seek(0)
-        
         
         
         # ============================================================
