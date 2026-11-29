@@ -492,8 +492,7 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             color="#2563eb"
         )
 
-        ax.set_title(t["graf_titulo"], fontsize=13, fontweight="bold", pad=12)
-        ax.set_xlabel(t["graf_xlabel"], fontsize=10)
+        
         ax.set_ylabel(t["graf_ylabel"], fontsize=10)
 
         # Eixo Y de 0% a 105% formatado como percentual
