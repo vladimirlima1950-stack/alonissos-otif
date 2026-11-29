@@ -528,6 +528,13 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         abas = t["abas"]
         col_pct_target = t["colunas_nivel_servico"]["nivel_servico_perct"].lower()
         col_idade_target = t["colunas_backorder_res"]["idade_backorder"].lower()
+        
+        # Garante que dta_desejada e dta_efetiva sejam datas limpas na exportação
+        ped_fatur["dta_desejada"] = ped_fatur["dta_desejada_amer"]
+        ped_fatur["dta_efetiva"] = ped_fatur["dta_efetiva_amer"]
+        fase3["dta_desejada"] = fase3["dta_desejada_amer"]
+        fase3["dta_efetiva"] = fase3["dta_efetiva_amer"]
+        
 
         ped_fatur_export = ped_fatur.rename(columns=t["colunas_ped_fatur"])
         consol_fase2_export = consol_fase2.rename(columns=t["colunas_nivel_servico"])
@@ -545,6 +552,12 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
 
             percent_fmt = workbook.add_format({'num_format': '0.00%'})
             num_fmt = workbook.add_format({'num_format': '0.00'})
+            # 1. Crie o formato de data (use 'dd/mm/yyyy' para PT se preferir formato brasileiro)
+            date_fmt = workbook.add_format({'num_format': 'dd/mm/yyyy' if lang == 'PT' else 'yyyy-mm-dd'})
+
+            # Lista das chaves originais das colunas que contêm datas
+            chaves_datas = ["dta_desejada", "dta_desejada_amer", "dta_efetiva", "dta_efetiva_amer", "max_data"]
+            nomes_colunas_datas = {t["colunas_ped_fatur"][k].lower() for k in chaves_datas}
 
             # Aba do gráfico
             worksheet_graf = workbook.add_worksheet(abas["grafico"])
@@ -552,6 +565,10 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
 
             # Aba Ped_Fatur
             ped_fatur_export.to_excel(writer, sheet_name=abas["ped_fatur"], index=False)
+            ws_pf = writer.sheets[abas["ped_fatur"]]
+            for col_idx, col_name in enumerate(ped_fatur_export.columns):
+                if col_name.lower() in nomes_colunas_datas:
+                    ws_pf.set_column(col_idx, col_idx, 15, date_fmt)
 
             # Aba Nivel_Servico
             consol_fase2_export.to_excel(writer, sheet_name=abas["nivel_servico"], index=False)
@@ -563,6 +580,10 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
 
             # Aba Backorder_Detalhes
             fase3_export.to_excel(writer, sheet_name=abas["backorder_det"], index=False)
+            ws_bd = writer.sheets[abas["backorder_det"]]
+            for col_idx, col_name in enumerate(fase3_export.columns):
+                if col_name.lower() in nomes_colunas_datas:
+                    ws_bd.set_column(col_idx, col_idx, 15, date_fmt)
 
             # Aba Backorder_Resumo
             fase4_export.to_excel(writer, sheet_name=abas["backorder_res"], index=False)
