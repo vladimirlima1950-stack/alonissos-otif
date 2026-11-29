@@ -13,6 +13,74 @@ $nomeClienteTela = $_SESSION['nome'] ?? $cliente;
 
 $railway_base = "https://cozy-vision-production-6526.up.railway.app";
 
+
+
+$idioma = strtoupper($_SESSION['idioma'] ?? 'PT');
+
+if ($idioma === 'EN') {
+
+    $txt = [
+
+        'titulo' => 'Customer Service Level - OTIF File Upload',
+
+        'cliente' => 'Client',
+
+        'pedidos' => 'Orders File (.csv or .xlsx)',
+
+        'faturamentos' => 'Billing File (.csv or .xlsx)',
+
+        'botao' => 'Upload files and start processing',
+
+        'sucesso1' => 'Files uploaded successfully!',
+
+        'sucesso2' => 'Processing has started automatically.',
+
+        'sucesso3' => 'The results will be sent to the registered email address.',
+
+        'voltar' => 'Return to MUPE Consultoria Website',
+
+        'instrucao_pedidos' =>
+            'The file must contain: 1) order identification in the first column; 2) customer identification in the second column; 3) customer requested date in DD/MM/YYYY format in the third column; 4) SKU/article/product/item identification in the fourth column; and 5) quantity ordered by the customer in the fifth column. All columns must be formatted as text except the date column.',
+
+        'instrucao_faturamentos' =>
+            'The file must contain: 1) billing date in DD/MM/YYYY format in the first column; 2) customer identification in the second column; 3) SKU/article/product/item identification in the third column; 4) billed quantity in the fourth column; and 5) order identification in the fifth column. All columns must be formatted as text except the date column.'
+
+    ];
+
+} else {
+
+    $txt = [
+
+        'titulo' => 'Envio de Arquivos Nível de Serviço ao Cliente - OTIF',
+
+        'cliente' => 'Cliente identificado',
+
+        'pedidos' => 'Arquivo de Pedidos (.csv ou .xlsx)',
+
+        'faturamentos' => 'Arquivo de Faturamentos (.csv ou .xlsx)',
+
+        'botao' => 'Enviar arquivos e iniciar processamento',
+
+        'sucesso1' => 'Arquivos enviados com sucesso!',
+
+        'sucesso2' => 'O processamento foi iniciado automaticamente.',
+
+        'sucesso3' => 'O resultado será enviado para o e‑mail cadastrado.',
+
+        'voltar' => 'Voltar ao site MUPE Consultoria',
+
+        'instrucao_pedidos' =>
+            'O arquivo deve conter: 1) identificação do pedido na primeira coluna; 2) identificação do cliente na segunda coluna; 3) data desejada pelo cliente no formato DD/MM/AAAA na terceira coluna; 4) identificação do sku/artigo/produto/item na quarta coluna; 5) quantidade pedida pelo cliente na quinta coluna. Todas as colunas devem ser formatadas como texto, exceto a coluna contendo datas.',
+
+        'instrucao_faturamentos' =>
+            'O arquivo deve conter: 1) data do faturamento no formato DD/MM/AAAA na primeira coluna; 2) identificação do cliente na segunda coluna; 3) identificação do sku/artigo/produto/item na terceira coluna; 4) quantidade faturada na quarta coluna; 5) identificação do pedido na quinta coluna. Todas as colunas devem ser formatadas como texto, exceto a coluna contendo datas.'
+
+    ];
+}
+
+
+
+
 /* ============================================================
    FUNÇÃO ORIGINAL — NÃO ALTERADA
 ============================================================ */
@@ -24,9 +92,12 @@ function enviarArquivoOTIF($campo, $endpoint, $railway_base) {
     $arquivo = $_FILES[$campo];
     $ext = strtolower(pathinfo($arquivo['name'], PATHINFO_EXTENSION));
 
-    if ($ext !== "csv") {
-        return ['status' => 'erro', 'mensagem' => "Erro: o arquivo '$campo' deve ser .csv"];
-    }
+    if (!in_array($ext, ['csv', 'xls', 'xlsx'])) {
+		return [
+			'status' => 'erro',
+			'mensagem' => "Erro: o arquivo '$campo' deve ser .csv, .xls ou .xlsx"
+		];
+	}
 
     $mime = mime_content_type($arquivo['tmp_name']);
 
@@ -79,6 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			. urlencode($emailCliente)
 			. "&nome="
 			. urlencode($nomeClienteTela),
+			. urlencode($idioma),
             CURLOPT_RETURNTRANSFER => false,
             CURLOPT_TIMEOUT => 2
         ]);
@@ -93,10 +165,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?>
 
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="<?= $idioma === 'EN' ? 'en' : 'pt-br' ?>">
 <head>
 <meta charset="UTF-8">
-<title>Envio de Arquivos Nível de Serviço ao Cliente - OTIF - MUPE Consultoria</title>
+<title><?= $txt['titulo'] ?> - MUPE Consultoria</title>
 
 <style>
 body {
@@ -195,42 +267,31 @@ button:hover {
 
 <div class="container">
 
-<h2>Envio de Arquivos Nível de Serviço ao Cliente - OTIF</h2>
+<h2><?= $txt['titulo'] ?></h2>
 
-<p>Cliente identificado: <strong><?= htmlspecialchars($_SESSION['nome']) ?></strong></p>
+<p><?= $txt['cliente'] ?>: <strong><?= htmlspecialchars($_SESSION['nome']) ?></strong></p>
 
 <form method="POST" enctype="multipart/form-data">
 
-<h3>Arquivo de Pedidos (.csv)</h3>
+<h3><?= $txt['pedidos'] ?></h3>
 
 <p style="font-size:14px; color:#374151; background:#f9fafb; padding:10px; border-left:4px solid #2563eb; border-radius:6px;">
-    O arquivo deve conter:<br>
-    1) identificação do pedido na primeira coluna;<br>
-    2) identificação do cliente na segunda coluna;<br>
-    3) data desejada pelo cliente no formato <strong>DD/MM/AAAA</strong> na terceira coluna;<br>
-    4) identificação do sku/artigo/produto/item na quarta coluna;<br>
-    5) quantidade pedida pelo cliente na quinta coluna.<br><br>
-    Todas as colunas devem ser formatadas como <strong>texto</strong>, exceto a coluna contendo datas.
+    <?= $txt['instrucao_pedidos'] ?>
 </p>
 
 <input type="file" name="pedidos" required>
 
 
-<h3>Arquivo de Faturamentos (.csv)</h3>
+<h3><?= $txt['faturamentos'] ?></h3>
 
 <p style="font-size:14px; color:#374151; background:#f9fafb; padding:10px; border-left:4px solid #2563eb; border-radius:6px;">
-    O arquivo deve conter:<br>
-    1) data do faturamento no formato <strong>DD/MM/AAAA</strong> na primeira coluna;<br>
-    2) identificação do cliente na segunda coluna;<br>
-    3) identificação do sku/artigo/produto/item na terceira coluna;<br>
-    4) quantidade faturada na quarta coluna;<br>
-    5) identificação do pedido na quinta coluna.<br><br>
-    Todas as colunas devem ser formatadas como <strong>texto</strong>, exceto a coluna contendo datas.
+    <?= $txt['instrucao_faturamentos'] ?>
 </p>
+
 
 <input type="file" name="faturamentos" required>
 
-<button type="submit">Enviar arquivos e iniciar processamento</button>
+<button type="submit"><?= $txt['botao'] ?></button>
 
 </form>
 
@@ -244,12 +305,14 @@ button:hover {
 
 <?php if ($processado): ?>
 <div class="sucesso">
-    <p><strong>Arquivos enviados com sucesso!</strong></p>
-    <p>O processamento foi iniciado automaticamente.</p>
-    <p>O resultado será enviado para o e‑mail cadastrado.</p>
+    <strong><?= $txt['sucesso1'] ?></strong>
+    <p><?= $txt['sucesso2'] ?></p>
+    <p><?= $txt['sucesso3'] ?></p>
 </div>
 
-<a href="https://mupeconsult.com/" class="botao-voltar">Voltar ao site MUPE Consultoria</a>
+<a href="https://mupeconsult.com/" class="botao-voltar">
+    <?= $txt['voltar'] ?>
+</a>
 <?php endif; ?>
 
 </div>
