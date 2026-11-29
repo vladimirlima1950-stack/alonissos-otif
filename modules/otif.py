@@ -519,6 +519,8 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         img_data.seek(0)
         
         
+        
+        
         # ============================================================
         # 4) Gerar Excel com gráfico na primeira aba (traduzido)
         # ============================================================
@@ -528,27 +530,191 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         abas = t["abas"]
         col_pct_target = t["colunas_nivel_servico"]["nivel_servico_perct"].lower()
         col_idade_target = t["colunas_backorder_res"]["idade_backorder"].lower()
-        
-        # Garante que dta_desejada e dta_efetiva sejam datas limpas na exportação
+
+        # Colunas de data existentes antes da tradução dos cabeçalhos
+        cols_data = [
+            "dta_desejada",
+            "dta_desejada_amer",
+            "dta_efetiva",
+            "dta_efetiva_amer",
+            "max_data",
+        ]
+
+        # Copia as datas processadas para as colunas originais
         ped_fatur["dta_desejada"] = ped_fatur["dta_desejada_amer"]
         ped_fatur["dta_efetiva"] = ped_fatur["dta_efetiva_amer"]
+
         fase3["dta_desejada"] = fase3["dta_desejada_amer"]
         fase3["dta_efetiva"] = fase3["dta_efetiva_amer"]
-        
 
-        ped_fatur_export = ped_fatur.rename(columns=t["colunas_ped_fatur"])
-        consol_fase2_export = consol_fase2.rename(columns=t["colunas_nivel_servico"])
-        fase3_export = fase3.rename(columns=t["colunas_backorder_det"])
-        fase4_export = fase4.rename(columns=t["colunas_backorder_res"])
+        # Remove horas, minutos, segundos e microssegundos.
+        # É importante executar isso ANTES de criar os DataFrames de exportação.
+        for col in cols_data:
+            if col in ped_fatur.columns:
+                ped_fatur[col] = pd.to_datetime(
+                    ped_fatur[col],
+                    errors="coerce"
+                ).dt.normalize()
+
+            if col in fase3.columns:
+                fase3[col] = pd.to_datetime(
+                    fase3[col],
+                    errors="coerce"
+                ).dt.normalize()
+
+        # Somente agora cria os DataFrames com os nomes traduzidos
+        ped_fatur_export = ped_fatur.rename(
+            columns=t["colunas_ped_fatur"]
+        ).copy()
+
+        consol_fase2_export = consol_fase2.rename(
+            columns=t["colunas_nivel_servico"]
+        ).copy()
+
+        fase3_export = fase3.rename(
+            columns=t["colunas_backorder_det"]
+        ).copy()
+
+        fase4_export = fase4.rename(
+            columns=t["colunas_backorder_res"]
+        ).copy()
 
         pasta_saida = os.path.dirname(caminho_pedidos)
+
         arquivo_xlsx = os.path.join(
             pasta_saida,
             f"{t['prefixo_arquivo']}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
         )
 
+        # Formato exibido no Excel
+        formato_data_excel = "dd/mm/yyyy" if lang == "PT" else "yyyy-mm-dd"
+
+        with pd.ExcelWriter(
+            arquivo_xlsx,
+            engine="xlsxwriter",
+            date_format=formato_data_excel,
+            datetime_format=formato_data_excel
+        ) as writer:
+
+            workbook = writer.book
+
+            percent_fmt = workbook.add_format({
+                "num_format": "0.00%"
+            })
+
+            num_fmt = workbook.add_format({
+                "num_format": "0.00"
+            })
+
+            date_fmt = workbook.add_format({
+                "num_format": formato_data_excel
+            })
+
+            # Nomes das colunas de data depois da tradução
+            chaves_datas = [
+                "dta_desejada",
+                "dta_desejada_amer",
+                "dta_efetiva",
+                "dta_efetiva_amer",
+                "max_data",
+            ]
+
+            nomes_colunas_datas_pf = {
+                t["colunas_ped_fatur"][chave].lower()
+                for chave in chaves_datas
+            }
+
+            nomes_colunas_datas_bd = {
+                t["colunas_backorder_det"][chave].lower()
+                for chave in chaves_datas
+            }
+
+            # Aba do gráfico
+            worksheet_graf = workbook.add_worksheet(abas["grafico"])
+            worksheet_graf.insert_image(
+                "B2",
+                "grafico.png",
+                {"image_data": img_data}
+            )
+
+            # Aba Ped_Fatur / Orders_Invoices
+            ped_fatur_export.to_excel(
+                writer,
+                sheet_name=abas["ped_fatur"],
+                index=False
+            )
+
+            ws_pf = writer.sheets[abas["ped_fatur"]]
+
+            for col_idx, col_name in enumerate(ped_fatur_export.columns):
+                if col_name.lower() in nomes_colunas_datas_pf:
+                    ws_pf.set_column(
+                        col_idx,
+                        col_idx,
+                        15,
+                        date_fmt
+                    )
+
+            # Aba Nivel_Servico / Service_Level
+            consol_fase2_export.to_excel(
+                writer,
+                sheet_name=abas["nivel_servico"],
+                index=False
+            )
+
+            ws_ns = writer.sheets[abas["nivel_servico"]]
+
+            for col_idx, col_name in enumerate(consol_fase2_export.columns):
+                if col_name.lower() == col_pct_target:
+                    ws_ns.set_column(
+                        col_idx,
+                        col_idx,
+                        18,
+                        percent_fmt
+                    )
+
+            # Aba Backorder_Detalhes / Backorder_Details
+            fase3_export.to_excel(
+                writer,
+                sheet_name=abas["backorder_det"],
+                index=False
+            )
+
+            ws_bd = writer.sheets[abas["backorder_det"]]
+
+            for col_idx, col_name in enumerate(fase3_export.columns):
+                if col_name.lower() in nomes_colunas_datas_bd:
+                    ws_bd.set_column(
+                        col_idx,
+                        col_idx,
+                        15,
+                        date_fmt
+                    )
+
+            # Aba Backorder_Resumo / Backorder_Summary
+            fase4_export.to_excel(
+                writer,
+                sheet_name=abas["backorder_res"],
+                index=False
+            )
+
+            ws_br = writer.sheets[abas["backorder_res"]]
+
+            for col_idx, col_name in enumerate(fase4_export.columns):
+                if col_name.lower() == col_idade_target:
+                    ws_br.set_column(
+                        col_idx,
+                        col_idx,
+                        18,
+                        num_fmt
+                    )
+                
+        
+
         with pd.ExcelWriter(arquivo_xlsx, engine="xlsxwriter") as writer:
             workbook = writer.book
+            
+            
 
             percent_fmt = workbook.add_format({'num_format': '0.00%'})
             num_fmt = workbook.add_format({'num_format': '0.00'})
