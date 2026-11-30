@@ -5,6 +5,7 @@ import duckdb
 import pandas as pd
 import requests
 import matplotlib.pyplot as plt
+from matplotlib.ticker import PercentFormatter
 from io import BytesIO
 
 # ============================================================
@@ -268,6 +269,32 @@ def normalizar_idioma(idioma: str) -> str:
     return "EN" if lang in ("EN", "EN-US", "ENGLISH", "INGLES", "INGLÊS") else "PT"
 
 
+def parsear_datas_serie(serie: pd.Series, dayfirst_padrao: bool = True) -> pd.Series:
+    """Converte datas de entrada sem depender do idioma de exibição do relatório."""
+    s = serie.replace("", None)
+    amostra = s.dropna().astype(str).str.strip()
+    if amostra.empty:
+        return pd.to_datetime(s, errors="coerce", dayfirst=dayfirst_padrao)
+
+    # Formato ISO (YYYY-MM-DD ou YYYY/MM/DD) não tem ambiguidade
+    if amostra.str.match(r"^\d{4}[-/]").any():
+        return pd.to_datetime(s, errors="coerce")
+
+    partes = amostra.str.split(r"[-/]", expand=True)
+    if partes.shape[1] >= 2:
+        p0 = pd.to_numeric(partes[0], errors="coerce")
+        p1 = pd.to_numeric(partes[1], errors="coerce")
+
+        # Se a 1ª parte > 12, o dia vem primeiro (DD/MM/AAAA)
+        if (p0 > 12).any():
+            return pd.to_datetime(s, errors="coerce", dayfirst=True)
+        # Se a 2ª parte > 12, o mês vem primeiro (MM/DD/AAAA)
+        if (p1 > 12).any():
+            return pd.to_datetime(s, errors="coerce", dayfirst=False)
+
+    return pd.to_datetime(s, errors="coerce", dayfirst=dayfirst_padrao)
+
+
 # ============================================================
 # Função de LOG (console + arquivo)
 # ============================================================
@@ -346,10 +373,14 @@ def validar_csv_faturamentos(caminho_faturamentos: str, idioma: str = "PT"):
 # 2) Processamento OTIF
 # ============================================================
 
-def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str = "PT"):
+def processar_otif(
+    caminho_pedidos: str,
+    caminho_faturamentos: str,
+    idioma: str = "PT",
+    dayfirst_entrada: bool = True,
+):
     lang = normalizar_idioma(idioma)
     t = TEXTOS[lang]
-    usar_dayfirst = (lang == "PT")
     EXPORTAR_PED_FATUR = False
 
     try:
@@ -366,7 +397,7 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         log(f"Faturamentos lidos: {len(fatur)} linhas")
 
         pedidos.columns = ["ordem", "cliente", "dta_desejada", "sku", "qde_pedida"]
-        fatur.columns   = ["dta_efetiva", "cliente", "sku", "qde_fatur", "numero_ordem"]
+        fatur.columns = ["dta_efetiva", "cliente", "sku", "qde_fatur", "numero_ordem"]
 
         log("Convertendo quantidades...")
 
@@ -378,8 +409,8 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
 
         log("Convertendo datas...")
 
-        pedidos["dta_desejada_amer"] = pd.to_datetime(
-            pedidos["dta_desejada"], errors="coerce", dayfirst=usar_dayfirst
+        pedidos["dta_desejada_amer"] = parsear_datas_serie(
+            pedidos["dta_desejada"], dayfirst_padrao=dayfirst_entrada
         )
 
         ano_ref = date.today().year
@@ -389,11 +420,9 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             ano_ref -= 1
         data_padrao = date(ano_ref, mes_ref, 1)
 
-        fatur["dta_efetiva"] = fatur["dta_efetiva"].replace("", None)
-        fatur["dta_efetiva_amer"] = pd.to_datetime(
-            fatur["dta_efetiva"], errors="coerce", dayfirst=usar_dayfirst
-        )
-        fatur["dta_efetiva_amer"] = fatur["dta_efetiva_amer"].fillna(pd.Timestamp(data_padrao))
+        fatur["dta_efetiva_amer"] = parsear_datas_serie(
+            fatur["dta_efetiva"], dayfirst_padrao=dayfirst_entrada
+        ).fillna(pd.Timestamp(data_padrao))
 
         log("Executando resumo de faturamento...")
 
@@ -471,11 +500,7 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         # 3) Criar gráfico OTIF
         # ============================================================
 
-       
-
         log("Gerando gráfico OTIF...")
-
-        from matplotlib.ticker import PercentFormatter
 
         consol_fase2 = consol_fase2.sort_values(["ano", "mes"]).reset_index(drop=True)
         consol_fase2["ano_mes"] = (
@@ -498,6 +523,7 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         )
 
         ax.set_title(t["graf_titulo"], fontsize=13, fontweight="bold", pad=12)
+        ax.set_xlabel(t["graf_xlabel"], fontsize=10)
         ax.set_ylabel(t["graf_ylabel"], fontsize=10)
 
         ax.set_ylim(0, 1.05)
@@ -518,10 +544,7 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         plt.savefig(img_data, format="png", dpi=150, bbox_inches="tight")
         plt.close(fig)
         img_data.seek(0)
-        
-        
-        
-        
+
         # ============================================================
         # 4) Gerar Excel com gráfico na primeira aba (traduzido)
         # ============================================================
@@ -532,7 +555,6 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
         col_pct_target = t["colunas_nivel_servico"]["nivel_servico_perct"].lower()
         col_idade_target = t["colunas_backorder_res"]["idade_backorder"].lower()
 
-        # Colunas de data existentes antes da tradução dos cabeçalhos
         cols_data = [
             "dta_desejada",
             "dta_desejada_amer",
@@ -541,15 +563,12 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             "max_data",
         ]
 
-        # Copia as datas processadas para as colunas originais
         ped_fatur["dta_desejada"] = ped_fatur["dta_desejada_amer"]
         ped_fatur["dta_efetiva"] = ped_fatur["dta_efetiva_amer"]
 
         fase3["dta_desejada"] = fase3["dta_desejada_amer"]
         fase3["dta_efetiva"] = fase3["dta_efetiva_amer"]
 
-        # Remove horas, minutos, segundos e microssegundos.
-        # É importante executar isso ANTES de criar os DataFrames de exportação.
         for col in cols_data:
             if col in ped_fatur.columns:
                 ped_fatur[col] = pd.to_datetime(
@@ -563,7 +582,6 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
                     errors="coerce"
                 ).dt.normalize()
 
-        # Somente agora cria os DataFrames com os nomes traduzidos
         ped_fatur_export = ped_fatur.rename(
             columns=t["colunas_ped_fatur"]
         ).copy()
@@ -587,7 +605,7 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             f"{t['prefixo_arquivo']}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
         )
 
-        # Formato exibido no Excel
+        # Formato visual exibido no Excel conforme idioma
         formato_data_excel = "dd/mm/yyyy" if lang == "PT" else "yyyy-mm-dd"
 
         with pd.ExcelWriter(
@@ -596,22 +614,12 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             date_format=formato_data_excel,
             datetime_format=formato_data_excel
         ) as writer:
-
             workbook = writer.book
 
-            percent_fmt = workbook.add_format({
-                "num_format": "0.00%"
-            })
+            percent_fmt = workbook.add_format({"num_format": "0.00%"})
+            num_fmt = workbook.add_format({"num_format": "0.00"})
+            date_fmt = workbook.add_format({"num_format": formato_data_excel})
 
-            num_fmt = workbook.add_format({
-                "num_format": "0.00"
-            })
-
-            date_fmt = workbook.add_format({
-                "num_format": formato_data_excel
-            })
-
-            # Nomes das colunas de data depois da tradução
             chaves_datas = [
                 "dta_desejada",
                 "dta_desejada_amer",
@@ -630,19 +638,10 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
                 for chave in chaves_datas
             }
 
-            # Aba do gráfico
             worksheet_graf = workbook.add_worksheet(abas["grafico"])
-            worksheet_graf.insert_image(
-                "B2",
-                "grafico.png",
-                {"image_data": img_data}
-            )
+            worksheet_graf.insert_image("B2", "grafico.png", {"image_data": img_data})
 
-            # Aba Ped_Fatur / Orders_Invoices
-            
-            
             if EXPORTAR_PED_FATUR:
-
                 ped_fatur_export.to_excel(
                     writer,
                     sheet_name=abas["ped_fatur"],
@@ -659,10 +658,7 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
                             15,
                             date_fmt
                         )
-                    
-                    
 
-            # Aba Nivel_Servico / Service_Level
             consol_fase2_export.to_excel(
                 writer,
                 sheet_name=abas["nivel_servico"],
@@ -680,7 +676,6 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
                         percent_fmt
                     )
 
-            # Aba Backorder_Detalhes / Backorder_Details
             fase3_export.to_excel(
                 writer,
                 sheet_name=abas["backorder_det"],
@@ -698,7 +693,6 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
                         date_fmt
                     )
 
-            # Aba Backorder_Resumo / Backorder_Summary
             fase4_export.to_excel(
                 writer,
                 sheet_name=abas["backorder_res"],
@@ -715,80 +709,6 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
                         18,
                         num_fmt
                     )
-                
-        
-
-        
-            
-        with pd.ExcelWriter(
-            arquivo_xlsx,
-            engine="xlsxwriter",
-            datetime_format="dd/mm/yyyy",
-            date_format="dd/mm/yyyy"
-        ) as writer:
-            
-            workbook = writer.book
-            
-            
-
-            percent_fmt = workbook.add_format({'num_format': '0.00%'})
-            num_fmt = workbook.add_format({'num_format': '0.00'})
-            # 1. Crie o formato de data (use 'dd/mm/yyyy' para PT se preferir formato brasileiro)
-            date_fmt = workbook.add_format({'num_format': 'dd/mm/yyyy' if lang == 'PT' else 'yyyy-mm-dd'})
-
-            # Lista das chaves originais das colunas que contêm datas
-            chaves_datas = ["dta_desejada", "dta_desejada_amer", "dta_efetiva", "dta_efetiva_amer", "max_data"]
-            nomes_colunas_datas = {t["colunas_ped_fatur"][k].lower() for k in chaves_datas}
-
-            # Aba do gráfico
-            worksheet_graf = workbook.add_worksheet(abas["grafico"])
-            worksheet_graf.insert_image("B2", "grafico.png", {"image_data": img_data})
-
-            # Aba Ped_Fatur
-
-            if EXPORTAR_PED_FATUR:
-
-                ped_fatur_export.to_excel(
-                    writer,
-                    sheet_name=abas["ped_fatur"],
-                    index=False
-                )
-
-                ws_pf = writer.sheets[abas["ped_fatur"]]
-
-                for col_idx, col_name in enumerate(ped_fatur_export.columns):
-                    if col_name.lower() in nomes_colunas_datas_pf:
-                        ws_pf.set_column(
-                            col_idx,
-                            col_idx,
-                            15,
-                            date_fmt
-                        )
-
-
-
-            # Aba Nivel_Servico
-            consol_fase2_export.to_excel(writer, sheet_name=abas["nivel_servico"], index=False)
-            ws_ns = writer.sheets[abas["nivel_servico"]]
-
-            for col_idx, col_name in enumerate(consol_fase2_export.columns):
-                if col_name.lower() == col_pct_target:
-                    ws_ns.set_column(col_idx, col_idx, 18, percent_fmt)
-
-            # Aba Backorder_Detalhes
-            fase3_export.to_excel(writer, sheet_name=abas["backorder_det"], index=False)
-            ws_bd = writer.sheets[abas["backorder_det"]]
-            for col_idx, col_name in enumerate(fase3_export.columns):
-                if col_name.lower() in nomes_colunas_datas:
-                    ws_bd.set_column(col_idx, col_idx, 15, date_fmt)
-
-            # Aba Backorder_Resumo
-            fase4_export.to_excel(writer, sheet_name=abas["backorder_res"], index=False)
-            ws_br = writer.sheets[abas["backorder_res"]]
-
-            for col_idx, col_name in enumerate(fase4_export.columns):
-                if col_name.lower() == col_idade_target:
-                    ws_br.set_column(col_idx, col_idx, 18, num_fmt)
 
         log(f"Excel gerado: {arquivo_xlsx}")
         log("Processamento OTIF concluído.")
@@ -846,18 +766,19 @@ def enviar_email_otif(
         ]
     }
 
-    response = requests.post(
+    resp = requests.post(
         "https://api.resend.com/emails",
         headers={
             "Authorization": f"Bearer {RESEND_API_KEY}",
             "Content-Type": "application/json"
         },
-        json=payload
+        json=payload,
+        timeout=30
     )
 
-    if 200 <= response.status_code < 300:
-        log("E-mail enviado com sucesso via Resend.")
+    if resp.status_code in (200, 201):
+        log("E-mail OTIF enviado com sucesso via Resend.")
         return True
-    else:
-        log(f"Erro ao enviar e-mail via Resend: {response.text}")
-        return False
+
+    log(f"Falha ao enviar e-mail via Resend ({resp.status_code}): {resp.text}")
+    return False
