@@ -169,7 +169,13 @@ def processar_otif_api(
 
     threading.Thread(target=tarefa).start()
 
+
+    if idioma_limpo == "EN":
+        mensagem = "Processing started. You will receive the report by email."
+    else:
+        mensagem = "Processamento iniciado. Você receberá o relatório por e-mail."
+
     return {
         "status": "ok",
-        "mensagem": "Processamento iniciado. Você receberá o relatório por e-mail."
+        "mensagem": mensagem
     }
