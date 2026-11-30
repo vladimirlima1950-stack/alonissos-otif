@@ -350,6 +350,7 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
     lang = normalizar_idioma(idioma)
     t = TEXTOS[lang]
     usar_dayfirst = (lang == "PT")
+    EXPORTAR_PED_FATUR = False
 
     try:
         log("############################################################")
@@ -638,22 +639,28 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             )
 
             # Aba Ped_Fatur / Orders_Invoices
-            ped_fatur_export.to_excel(
-                writer,
-                sheet_name=abas["ped_fatur"],
-                index=False
-            )
+            
+            
+            if EXPORTAR_PED_FATUR:
 
-            ws_pf = writer.sheets[abas["ped_fatur"]]
+                ped_fatur_export.to_excel(
+                    writer,
+                    sheet_name=abas["ped_fatur"],
+                    index=False
+                )
 
-            for col_idx, col_name in enumerate(ped_fatur_export.columns):
-                if col_name.lower() in nomes_colunas_datas_pf:
-                    ws_pf.set_column(
-                        col_idx,
-                        col_idx,
-                        15,
-                        date_fmt
-                    )
+                ws_pf = writer.sheets[abas["ped_fatur"]]
+
+                for col_idx, col_name in enumerate(ped_fatur_export.columns):
+                    if col_name.lower() in nomes_colunas_datas_pf:
+                        ws_pf.set_column(
+                            col_idx,
+                            col_idx,
+                            15,
+                            date_fmt
+                        )
+                    
+                    
 
             # Aba Nivel_Servico / Service_Level
             consol_fase2_export.to_excel(
@@ -738,11 +745,27 @@ def processar_otif(caminho_pedidos: str, caminho_faturamentos: str, idioma: str 
             worksheet_graf.insert_image("B2", "grafico.png", {"image_data": img_data})
 
             # Aba Ped_Fatur
-            ped_fatur_export.to_excel(writer, sheet_name=abas["ped_fatur"], index=False)
-            ws_pf = writer.sheets[abas["ped_fatur"]]
-            for col_idx, col_name in enumerate(ped_fatur_export.columns):
-                if col_name.lower() in nomes_colunas_datas:
-                    ws_pf.set_column(col_idx, col_idx, 15, date_fmt)
+
+            if EXPORTAR_PED_FATUR:
+
+                ped_fatur_export.to_excel(
+                    writer,
+                    sheet_name=abas["ped_fatur"],
+                    index=False
+                )
+
+                ws_pf = writer.sheets[abas["ped_fatur"]]
+
+                for col_idx, col_name in enumerate(ped_fatur_export.columns):
+                    if col_name.lower() in nomes_colunas_datas_pf:
+                        ws_pf.set_column(
+                            col_idx,
+                            col_idx,
+                            15,
+                            date_fmt
+                        )
+
+
 
             # Aba Nivel_Servico
             consol_fase2_export.to_excel(writer, sheet_name=abas["nivel_servico"], index=False)
